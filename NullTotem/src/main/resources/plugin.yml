@@ -1,0 +1,17 @@
+name: NullTotem
+version: 1.0.0
+main: com.altarsmp.nulltotem.NullTotemPlugin
+api-version: '1.21'
+author: AltarSMP
+description: Summons loyal Null warriors and provides two Totem of Null abilities.
+commands:
+  nulltotem:
+    description: Give a Totem of Null.
+    usage: /nulltotem give [player]
+    permission: nulltotem.admin
+  nulltrusted:
+    description: Toggle a player as trusted by your Nulls.
+    usage: /nulltrusted <player>
+permissions:
+  nulltotem.admin:
+    default: op

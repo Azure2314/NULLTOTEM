@@ -1,0 +1,15 @@
+# NullTotem configuration
+main-squad-size: 5
+army-size: 20
+army-duration-seconds: 35
+army-cooldown-seconds: 240
+main-squad-cooldown-seconds: 120
+follow-distance: 4.0
+teleport-distance: 24.0
+follow-check-interval-ticks: 20
+summon-height: 18
+wither-cannon-radius: 30.0
+wither-cannon-projectiles: 12
+wither-cannon-cooldown-seconds: 60
+# Nulls use zombie entities with custom equipment and player-like attack effects.
+# Keep particle counts low to reduce server load.
