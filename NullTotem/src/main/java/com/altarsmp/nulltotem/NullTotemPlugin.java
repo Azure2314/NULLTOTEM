@@ -9,8 +9,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -23,7 +22,8 @@ import org.bukkit.util.Vector;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class NullTotemPlugin extends JavaPlugin implements Listener, CommandExecutor {
+public final class NullTotemPlugin extends JavaPlugin
+        implements Listener, CommandExecutor {
 
     private NamespacedKey totemKey, ownerKey, temporaryKey, nullKey, cannonKey;
 
@@ -38,11 +38,16 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
 
     private BukkitTask followTask;
 
+    // WITHER CANNON
     private static final int CANNON_WAVES = 20;
     private static final long CANNON_INTERVAL = 70L;
-    private static final int CANNON_SKULLS_PER_WAVE = 8;
+    private static final int CANNON_SKULLS_PER_WAVE = 48;
     private static final double CANNON_RADIUS = 30.0;
     private static final long CANNON_DURATION_MS = 70_000L;
+
+    // NULL FOLLOWING
+    private static final double FOLLOW_DISTANCE = 3.0;
+    private static final double TELEPORT_DISTANCE = 16.0;
 
     private static final class Squad {
         final UUID owner;
@@ -73,7 +78,8 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                 this,
                 this::tickSquads,
                 20L,
-                Math.max(10L, getConfig().getLong("follow-check-interval-ticks", 20))
+                Math.max(10L, getConfig().getLong(
+                        "follow-check-interval-ticks", 20))
         );
 
         getLogger().info("NullTotem enabled.");
@@ -89,13 +95,8 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             bar.removeAll();
         }
 
-        for (Squad squad : squads.values()) {
-            for (UUID id : allIds(squad)) {
-                Entity entity = Bukkit.getEntity(id);
-                if (entity != null && entity.isValid()) {
-                    entity.remove();
-                }
-            }
+        for (Squad squad : new ArrayList<>(squads.values())) {
+            removeSquadEntities(squad);
         }
 
         squads.clear();
@@ -108,6 +109,30 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         return ids;
     }
 
+    private void removeSquadEntities(Squad squad) {
+        for (UUID id : allIds(squad)) {
+            Entity entity = Bukkit.getEntity(id);
+
+            if (entity != null && entity.isValid()) {
+                entity.remove();
+            }
+        }
+    }
+
+    private void cleanupSquad(UUID ownerId) {
+        Squad squad = squads.remove(ownerId);
+
+        if (squad != null) {
+            removeSquadEntities(squad);
+        }
+
+        BossBar bar = bars.remove(ownerId);
+
+        if (bar != null) {
+            bar.removeAll();
+        }
+    }
+
     private boolean isNullMob(Entity entity) {
         return entity instanceof WitherSkeleton skeleton
                 && skeleton.getPersistentDataContainer()
@@ -118,7 +143,9 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         ItemStack item = new ItemStack(Material.TOTEM_OF_UNDYING);
         ItemMeta meta = item.getItemMeta();
 
-        meta.setDisplayName(ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Totem of Null");
+        meta.setDisplayName(
+                ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Totem of Null"
+        );
 
         meta.setLore(List.of(
                 ChatColor.GRAY + "A relic that calls the Null warriors.",
@@ -128,6 +155,7 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         ));
 
         meta.addEnchant(Enchantment.UNBREAKING, 1, true);
+
         meta.getPersistentDataContainer().set(
                 totemKey,
                 PersistentDataType.BYTE,
@@ -163,7 +191,9 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             if (args.length < 1
                     || !args[0].equalsIgnoreCase("give")
                     || args.length > 2) {
-                sender.sendMessage(ChatColor.YELLOW + "Usage: /nulltotem give [player]");
+                sender.sendMessage(
+                        ChatColor.YELLOW + "Usage: /nulltotem give [player]"
+                );
                 return true;
             }
 
@@ -172,15 +202,18 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                     : (sender instanceof Player p ? p : null);
 
             if (target == null) {
-                sender.sendMessage(ChatColor.RED
-                        + "Player not found. From console, specify a player.");
+                sender.sendMessage(
+                        ChatColor.RED + "Player not found. From console, specify a player."
+                );
                 return true;
             }
 
             target.getInventory().addItem(createTotem());
 
-            sender.sendMessage(ChatColor.GREEN
-                    + "Gave a Totem of Null to " + target.getName() + ".");
+            sender.sendMessage(
+                    ChatColor.GREEN + "Gave a Totem of Null to "
+                            + target.getName() + "."
+            );
 
             return true;
         }
@@ -193,7 +226,9 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             }
 
             if (args.length != 1) {
-                player.sendMessage(ChatColor.YELLOW + "Usage: /nulltrusted <player>");
+                player.sendMessage(
+                        ChatColor.YELLOW + "Usage: /nulltrusted <player>"
+                );
                 return true;
             }
 
@@ -210,12 +245,15 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             );
 
             if (set.remove(target.getUniqueId())) {
-                player.sendMessage(ChatColor.YELLOW
-                        + target.getName() + " is no longer trusted.");
+                player.sendMessage(
+                        ChatColor.YELLOW + target.getName()
+                                + " is no longer trusted."
+                );
             } else {
                 set.add(target.getUniqueId());
-                player.sendMessage(ChatColor.GREEN
-                        + target.getName() + " is now trusted.");
+                player.sendMessage(
+                        ChatColor.GREEN + target.getName() + " is now trusted."
+                );
             }
 
             saveTrusted();
@@ -239,7 +277,10 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
     }
 
     private boolean isTrusted(UUID owner, UUID target) {
-        return trusted.getOrDefault(owner, Collections.emptySet()).contains(target);
+        return trusted.getOrDefault(
+                owner,
+                Collections.emptySet()
+        ).contains(target);
     }
 
     @EventHandler
@@ -257,6 +298,31 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             }
 
             trusted.put(event.getPlayer().getUniqueId(), set);
+        }
+    }
+
+    // CLEANUP WHEN OWNER LEAVES
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        cleanupSquad(id);
+        lastSummonAttempt.remove(id);
+    }
+
+    // CLEANUP WHEN OWNER DIES
+    @EventHandler
+    public void onPlayerDeath(PlayerDeathEvent event) {
+        cleanupSquad(event.getEntity().getUniqueId());
+    }
+
+    // CLEANUP WHEN CUSTOM TOTEM POPS
+    @EventHandler
+    public void onTotemPop(EntityResurrectEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+
+        if (isTotem(player.getInventory().getItemInMainHand())
+                || isTotem(player.getInventory().getItemInOffHand())) {
+            cleanupSquad(player.getUniqueId());
         }
     }
 
@@ -296,12 +362,17 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         });
     }
 
+    // ----------------------------------------------------
+    // SUMMON MAIN NULL SQUAD
+    // ----------------------------------------------------
+
     private void trySummon(Player owner) {
         if (!isTotem(owner.getInventory().getItemInOffHand())) return;
 
         long now = System.currentTimeMillis();
 
-        if (now - lastSummonAttempt.getOrDefault(owner.getUniqueId(), 0L) < 1500) {
+        if (now - lastSummonAttempt.getOrDefault(
+                owner.getUniqueId(), 0L) < 1500) {
             return;
         }
 
@@ -311,7 +382,11 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
 
         if (current != null) {
             prune(current);
-            if (!current.main.isEmpty()) return;
+
+            if (!current.main.isEmpty()
+                    || !current.temporary.isEmpty()) {
+                return;
+            }
         }
 
         if (remaining(mainCooldowns, owner.getUniqueId()) > 0) return;
@@ -320,7 +395,9 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         squads.put(owner.getUniqueId(), squad);
 
         owner.getWorld().getPlayers().forEach(player ->
-                player.sendMessage(ChatColor.GRAY + "dsnjfinu23fa joined the game")
+                player.sendMessage(
+                        ChatColor.GRAY + "dsnjfinu23fa joined the game"
+                )
         );
 
         for (int i = 0; i < 5; i++) {
@@ -331,23 +408,36 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             );
 
             spawnPearlVisual(owner, landing, () -> {
-                if (!owner.isOnline() || !owner.isValid()) return;
+                if (!owner.isOnline()
+                        || !owner.isValid()
+                        || squads.get(owner.getUniqueId()) != squad) {
+                    return;
+                }
+
                 spawnNull(owner, landing, false, squad);
             });
         }
     }
 
-    private void spawnPearlVisual(Player owner, Location landing, Runnable after) {
+    private void spawnPearlVisual(
+            Player owner,
+            Location landing,
+            Runnable after
+    ) {
         Location start = landing.clone().add(
                 0,
                 getConfig().getDouble("summon-height", 18),
                 0
         );
 
-        ItemDisplay pearl = owner.getWorld().spawn(start, ItemDisplay.class, display -> {
-            display.setItemStack(new ItemStack(Material.ENDER_PEARL));
-            display.setBillboard(Display.Billboard.CENTER);
-        });
+        ItemDisplay pearl = owner.getWorld().spawn(
+                start,
+                ItemDisplay.class,
+                display -> {
+                    display.setItemStack(new ItemStack(Material.ENDER_PEARL));
+                    display.setBillboard(Display.Billboard.CENTER);
+                }
+        );
 
         Vector velocity = new Vector(0, -0.8, 0);
 
@@ -379,12 +469,17 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         }.runTaskTimer(this, 0L, 1L);
     }
 
-    private void spawnNull(
+    private UUID spawnNull(
             Player owner,
             Location at,
             boolean temporary,
             Squad squad
     ) {
+        if (!owner.isOnline()
+                || squads.get(owner.getUniqueId()) != squad) {
+            return null;
+        }
+
         Location spawn = at.clone();
 
         spawn.setY(Math.max(
@@ -396,7 +491,6 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                 spawn,
                 WitherSkeleton.class,
                 mob -> {
-
                     mob.setCustomName(
                             ChatColor.DARK_PURPLE + "NULL "
                                     + ChatColor.GRAY + "dsnjfinu23fa"
@@ -453,7 +547,6 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                     mob.getEquipment().setLeggingsDropChance(0);
                     mob.getEquipment().setBootsDropChance(0);
 
-                    // Speed II: amplifier 1.
                     mob.addPotionEffect(new PotionEffect(
                             PotionEffectType.SPEED,
                             Integer.MAX_VALUE,
@@ -470,7 +563,11 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                             false
                     ));
 
-                    mob.getAttribute(Attribute.MAX_HEALTH).setBaseValue(40.0);
+                    if (mob.getAttribute(Attribute.MAX_HEALTH) != null) {
+                        mob.getAttribute(Attribute.MAX_HEALTH)
+                                .setBaseValue(40.0);
+                    }
+
                     mob.setHealth(40.0);
                 }
         );
@@ -480,6 +577,8 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         } else {
             squad.main.add(skeleton.getUniqueId());
         }
+
+        return skeleton.getUniqueId();
     }
 
     private ItemStack enchantArmor(Material type) {
@@ -488,14 +587,56 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         return item;
     }
 
+    // ----------------------------------------------------
+    // NULL FRIENDLY FIRE PROTECTION
+    // ----------------------------------------------------
+
+    private UUID ownerOf(Entity entity) {
+        if (entity instanceof Projectile projectile
+                && projectile.getShooter() instanceof Entity shooter) {
+            entity = shooter;
+        }
+
+        String raw = entity.getPersistentDataContainer().get(
+                ownerKey,
+                PersistentDataType.STRING
+        );
+
+        try {
+            return raw == null ? null : UUID.fromString(raw);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
     @EventHandler
     public void onDamage(EntityDamageByEntityEvent event) {
-        if (!(event.getEntity() instanceof Player victim)) return;
+
+        // Cannon skulls are visual projectiles.
+        // Area damage is applied separately once per wave.
+        if (event.getDamager() instanceof WitherSkull skull
+                && skull.getPersistentDataContainer()
+                .has(cannonKey, PersistentDataType.BYTE)) {
+            event.setCancelled(true);
+            return;
+        }
 
         UUID attackerOwner = ownerOf(event.getDamager());
 
-        if (attackerOwner != null
-                && isTrusted(attackerOwner, victim.getUniqueId())) {
+        if (attackerOwner == null) return;
+
+        if (event.getEntity() instanceof Player victim) {
+            if (victim.getUniqueId().equals(attackerOwner)
+                    || isTrusted(attackerOwner, victim.getUniqueId())) {
+                event.setCancelled(true);
+            }
+        }
+
+        UUID victimOwner = ownerOf(event.getEntity());
+
+        if (victimOwner != null
+                && (victimOwner.equals(attackerOwner)
+                || isTrusted(attackerOwner, victimOwner))) {
             event.setCancelled(true);
         }
     }
@@ -536,26 +677,8 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         }
     }
 
-    private UUID ownerOf(Entity entity) {
-        if (entity instanceof Projectile projectile
-                && projectile.getShooter() instanceof Entity shooter) {
-            entity = shooter;
-        }
-
-        String raw = entity.getPersistentDataContainer().get(
-                ownerKey,
-                PersistentDataType.STRING
-        );
-
-        try {
-            return raw == null ? null : UUID.fromString(raw);
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
-    }
-
     @EventHandler
-    public void onDeath(EntityDeathEvent event) {
+    public void onNullDeath(EntityDeathEvent event) {
         if (!isNullMob(event.getEntity())) return;
 
         WitherSkeleton skeleton = (WitherSkeleton) event.getEntity();
@@ -567,6 +690,7 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         if (owner == null) return;
 
         Squad squad = squads.get(owner);
+        if (squad == null) return;
 
         boolean temporary = skeleton.getPersistentDataContainer()
                 .getOrDefault(
@@ -575,29 +699,21 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                         (byte) 0
                 ) == 1;
 
-        if (squad != null) {
-            (temporary ? squad.temporary : squad.main)
-                    .remove(skeleton.getUniqueId());
+        (temporary ? squad.temporary : squad.main)
+                .remove(skeleton.getUniqueId());
 
-            if (!temporary) {
-                Bukkit.broadcastMessage(
-                        ChatColor.DARK_PURPLE + "dsnjfinu23fa was slain."
-                );
+        if (!temporary) {
+            Bukkit.broadcastMessage(
+                    ChatColor.DARK_PURPLE + "dsnjfinu23fa was slain."
+            );
 
-                prune(squad);
+            prune(squad);
 
-                if (squad.main.isEmpty()) {
-                    mainCooldowns.put(
-                            owner,
-                            System.currentTimeMillis() + 120_000L
-                    );
+            if (squad.main.isEmpty()) {
+                long until = System.currentTimeMillis() + 120_000L;
+                mainCooldowns.put(owner, until);
 
-                    showCooldown(
-                            owner,
-                            mainCooldowns.get(owner),
-                            "Null Summoning"
-                    );
-                }
+                showCooldown(owner, until, "Null Summoning");
             }
         }
     }
@@ -623,12 +739,18 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         }
     }
 
+    // ----------------------------------------------------
+    // NULL FOLLOWING SYSTEM
+    // ----------------------------------------------------
+
     private void tickSquads() {
         for (Squad squad : squads.values()) {
             Player owner = Bukkit.getPlayer(squad.owner);
 
-            // Keep the squad alive while the owner is offline or respawning.
-            if (owner == null || !owner.isOnline()) continue;
+            if (owner == null || !owner.isOnline()) {
+                cleanupSquad(squad.owner);
+                continue;
+            }
 
             prune(squad);
 
@@ -636,7 +758,13 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                 Entity entity = Bukkit.getEntity(id);
 
                 if (!(entity instanceof WitherSkeleton skeleton)
-                        || !skeleton.isValid()) {
+                        || !skeleton.isValid()
+                        || skeleton.isDead()) {
+                    continue;
+                }
+
+                if (!skeleton.getWorld().equals(owner.getWorld())) {
+                    skeleton.teleport(owner.getLocation());
                     continue;
                 }
 
@@ -650,28 +778,34 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                     double distance = skeleton.getLocation()
                             .distanceSquared(owner.getLocation());
 
-                    if (distance > Math.pow(
-                            getConfig().getDouble("teleport-distance", 24),
-                            2
-                    )) {
+                    if (distance > TELEPORT_DISTANCE * TELEPORT_DISTANCE) {
                         Location back = owner.getLocation().clone().add(
                                 (Math.random() - .5) * 4,
                                 0,
                                 (Math.random() - .5) * 4
                         );
 
-                        back.setY(owner.getWorld().getHighestBlockYAt(back) + 1);
-                        skeleton.teleport(back);
+                        back.setY(
+                                owner.getWorld().getHighestBlockYAt(back) + 1
+                        );
 
-                    } else if (distance > 16) {
+                        skeleton.teleport(back);
+                        skeleton.getPathfinder().stopPathfinding();
+
+                    } else if (distance > FOLLOW_DISTANCE * FOLLOW_DISTANCE) {
                         skeleton.getPathfinder().moveTo(
                                 owner.getLocation(),
-                                1.15
+                                1.2
                         );
+
+                    } else {
+                        // Stop pathfinding when close to prevent wandering.
+                        skeleton.getPathfinder().stopPathfinding();
+                        skeleton.setVelocity(new Vector(0, 0, 0));
                     }
                 }
 
-                // Small self-heal when badly injured.
+                // Self-heal when badly injured.
                 if (skeleton.getHealth() <= skeleton.getMaxHealth() * .5) {
                     skeleton.swingMainHand();
 
@@ -697,6 +831,10 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             return entity == null || !entity.isValid() || entity.isDead();
         });
     }
+
+    // ----------------------------------------------------
+    // ABILITY ACTIVATION
+    // ----------------------------------------------------
 
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
@@ -727,7 +865,8 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
     }
 
     // ----------------------------------------------------
-    // WITHER CANNON: 20 WAVES, 3.5 SECONDS APART
+    // WITHER CANNON
+    // 20 WAVES, 48 SKULLS EACH, 30 BLOCK RADIUS
     // ----------------------------------------------------
 
     private void fireCannon(Player owner) {
@@ -741,7 +880,6 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             return;
         }
 
-        // 90-second cooldown prevents overlapping cannon sequences.
         cannonCooldowns.put(
                 id,
                 System.currentTimeMillis() + 90_000L
@@ -767,7 +905,8 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
 
         Bukkit.getScheduler().runTaskTimer(this, task -> {
 
-            if (!owner.isOnline() || !owner.isValid()
+            if (!owner.isOnline()
+                    || !owner.isValid()
                     || wave[0] >= CANNON_WAVES) {
                 task.cancel();
                 return;
@@ -790,27 +929,26 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
 
     private void spawnCannonWave(Player owner, int wave) {
         World world = owner.getWorld();
+        Location center = owner.getLocation();
 
-        // Rotate the pattern slightly each wave.
         double rotation = wave * 0.37;
 
+        // Spawn 48 skulls spread across the full 30-block circle.
         for (int i = 0; i < CANNON_SKULLS_PER_WAVE; i++) {
 
             double angle = (2 * Math.PI * i / CANNON_SKULLS_PER_WAVE)
                     + rotation;
 
-            // Uniformly spread skulls throughout the 30-block circle.
             double radius = CANNON_RADIUS
                     * Math.sqrt((i + 0.5) / CANNON_SKULLS_PER_WAVE);
 
             double x = Math.cos(angle) * radius;
             double z = Math.sin(angle) * radius;
 
-            Location ground = owner.getLocation().clone().add(x, 0, z);
+            Location ground = center.clone().add(x, 0, z);
 
             int groundY = world.getHighestBlockYAt(ground);
 
-            // Spawn above the terrain so the skulls fall down.
             Location spawn = new Location(
                     world,
                     ground.getX(),
@@ -838,8 +976,11 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             skull.setVelocity(new Vector(0, -0.75, 0));
         }
 
+        // Every enemy inside the radius is hit, not just skull collision targets.
+        damageCannonRadius(owner);
+
         world.playSound(
-                owner.getLocation(),
+                center,
                 Sound.ENTITY_WITHER_SHOOT,
                 .5f,
                 .65f + (wave * .015f)
@@ -847,7 +988,7 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
 
         world.spawnParticle(
                 Particle.SMOKE,
-                owner.getLocation(),
+                center,
                 12,
                 1.0,
                 .5,
@@ -856,62 +997,56 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
         );
     }
 
-    @EventHandler
-    public void onSkullExplode(ExplosionPrimeEvent event) {
-        if (!(event.getEntity() instanceof WitherSkull skull)) return;
+    // GUARANTEED AREA DAMAGE EVERY WAVE
+    private void damageCannonRadius(Player owner) {
+        Location center = owner.getLocation();
+        World world = owner.getWorld();
 
-        if (!skull.getPersistentDataContainer()
-                .has(cannonKey, PersistentDataType.BYTE)) {
-            return;
-        }
+        for (Entity entity : world.getNearbyEntities(
+                center,
+                CANNON_RADIUS,
+                128,
+                CANNON_RADIUS
+        )) {
 
-        event.setCancelled(true);
-        skull.remove();
-    }
+            if (!(entity instanceof LivingEntity victim)) continue;
+            if (victim.isDead() || !victim.isValid()) continue;
 
-    @EventHandler
-    public void onSkullHit(ProjectileHitEvent event) {
-        if (!(event.getEntity() instanceof WitherSkull skull)) return;
+            double dx = victim.getLocation().getX() - center.getX();
+            double dz = victim.getLocation().getZ() - center.getZ();
 
-        if (!skull.getPersistentDataContainer()
-                .has(cannonKey, PersistentDataType.BYTE)) {
-            return;
-        }
-
-        if (!(skull.getShooter() instanceof Player owner)) {
-            skull.remove();
-            return;
-        }
-
-        if (event.getHitEntity() instanceof LivingEntity victim) {
-
-            if (victim instanceof Player playerVictim
-                    && (playerVictim.getUniqueId().equals(owner.getUniqueId())
-                    || isTrusted(owner.getUniqueId(), playerVictim.getUniqueId()))) {
-                skull.remove();
-                return;
+            if (dx * dx + dz * dz > CANNON_RADIUS * CANNON_RADIUS) {
+                continue;
             }
 
-            if (isNullMob(victim)
-                    && owner.getUniqueId().toString().equals(
-                    victim.getPersistentDataContainer().get(
-                            ownerKey,
-                            PersistentDataType.STRING
-                    ))) {
-                skull.remove();
-                return;
+            if (victim.getUniqueId().equals(owner.getUniqueId())) {
+                continue;
             }
 
+            if (victim instanceof Player target
+                    && isTrusted(owner.getUniqueId(), target.getUniqueId())) {
+                continue;
+            }
+
+            UUID victimOwner = ownerOf(victim);
+
+            if (victimOwner != null
+                    && (victimOwner.equals(owner.getUniqueId())
+                    || isTrusted(owner.getUniqueId(), victimOwner))) {
+                continue;
+            }
+
+            // 4 hearts of damage per wave.
             victim.damage(8.0, owner);
 
-            // Keep the original Wither effect.
             victim.addPotionEffect(new PotionEffect(
                     PotionEffectType.WITHER,
                     100,
-                    1
+                    1,
+                    true,
+                    true
             ));
 
-            // Poison and Weakness last until the cannon sequence finishes.
             long end = cannonEnds.getOrDefault(
                     owner.getUniqueId(),
                     System.currentTimeMillis()
@@ -943,7 +1078,7 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                     true
             ));
 
-            victim.getWorld().spawnParticle(
+            world.spawnParticle(
                     Particle.WITCH,
                     victim.getLocation().add(0, 1, 0),
                     12,
@@ -952,6 +1087,31 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                     .4,
                     .05
             );
+        }
+    }
+
+    // DISABLE CANNON SKULL EXPLOSIONS
+    @EventHandler
+    public void onSkullExplode(ExplosionPrimeEvent event) {
+        if (!(event.getEntity() instanceof WitherSkull skull)) return;
+
+        if (!skull.getPersistentDataContainer()
+                .has(cannonKey, PersistentDataType.BYTE)) {
+            return;
+        }
+
+        event.setCancelled(true);
+        skull.remove();
+    }
+
+    // REMOVE SKULLS ON IMPACT; AREA DAMAGE IS HANDLED PER WAVE
+    @EventHandler
+    public void onSkullHit(ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof WitherSkull skull)) return;
+
+        if (!skull.getPersistentDataContainer()
+                .has(cannonKey, PersistentDataType.BYTE)) {
+            return;
         }
 
         skull.remove();
@@ -986,6 +1146,8 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
                 System.currentTimeMillis() + 240_000L
         );
 
+        Set<UUID> armyIds = ConcurrentHashMap.newKeySet();
+
         for (int i = 0; i < 20; i++) {
             double angle = 2 * Math.PI * i / 20;
 
@@ -996,15 +1158,27 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
             );
 
             spawnPearlVisual(owner, landing, () -> {
-                if (owner.isOnline()) {
-                    spawnNull(owner, landing, true, squad);
+                if (!owner.isOnline()
+                        || squads.get(id) != squad) {
+                    return;
+                }
+
+                UUID spawned = spawnNull(
+                        owner,
+                        landing,
+                        true,
+                        squad
+                );
+
+                if (spawned != null) {
+                    armyIds.add(spawned);
                 }
             });
         }
 
-        // Temporary Nulls leave after 35 seconds.
+        // Remove ONLY this army after 35 seconds.
         Bukkit.getScheduler().runTaskLater(this, () -> {
-            for (UUID nullId : new HashSet<>(squad.temporary)) {
+            for (UUID nullId : new HashSet<>(armyIds)) {
                 Entity entity = Bukkit.getEntity(nullId);
 
                 if (entity != null && entity.isValid()) {
@@ -1035,6 +1209,7 @@ public final class NullTotemPlugin extends JavaPlugin implements Listener, Comma
 
     private String format(long ms) {
         long seconds = (ms + 999) / 1000;
+
         return String.format(
                 "%d:%02d",
                 seconds / 60,
